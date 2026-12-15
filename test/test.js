@@ -442,6 +442,36 @@ pend.go(zip64.runTest);
 // openReadStream with range
 pend.go(rangeTest.runTest);
 
+// openReadStreamLowLevelPromise
+pend.go(function(cb) {
+  var prefix = "openReadStreamLowLevelPromise: ";
+  var zipfilePath = path.join(__dirname, "success/big-compression.zip");
+  var expectedContents = fs.readFileSync(path.join(__dirname, "success/big-compression/0x21000"));
+  (async function() {
+    var zipfile = await yauzl.openPromise(zipfilePath);
+    for await (var entry of zipfile.eachEntry()) {
+      var localHeader = await zipfile.readLocalFileHeaderPromise(entry, {minimal: true});
+      var readStream = await zipfile.openReadStreamLowLevelPromise(
+        localHeader.fileDataStart, entry.compressedSize,
+        0, entry.compressedSize,
+        true, entry.uncompressedSize
+      );
+      var chunks = [];
+      for await (var chunk of readStream) {
+        chunks.push(chunk);
+      }
+      var actualContents = Buffer.concat(chunks);
+      if (!actualContents.equals(expectedContents)) {
+        throw new Error(prefix + "wrong contents");
+      }
+    }
+    console.log(prefix + "pass");
+    cb();
+  })().catch(function(err) {
+    throw err;
+  });
+});
+
 // Test error propagation.
 pend.go(errorsTest.runTest);
 
