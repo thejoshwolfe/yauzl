@@ -442,6 +442,46 @@ pend.go(zip64.runTest);
 // openReadStream with range
 pend.go(rangeTest.runTest);
 
+// openReadStream with explicit decodeFileData: true on a deflated entry
+pend.go(function(cb) {
+  var prefix = "openReadStream decodeFileData: ";
+  var zipfilePath = path.join(__dirname, "success/big-compression.zip");
+  var expectedContents = fs.readFileSync(path.join(__dirname, "success/big-compression/0x21000"));
+  (async function() {
+    var cases = [
+      {options: undefined, expectDecoded: true},
+      {options: {decodeFileData: null}, expectDecoded: true},
+      {options: {decodeFileData: true}, expectDecoded: true},
+      {options: {decodeFileData: false}, expectDecoded: false},
+    ];
+    for (var i = 0; i < cases.length; i++) {
+      var c = cases[i];
+      var zipfile = await yauzl.openPromise(zipfilePath);
+      for await (var entry of zipfile.eachEntry()) {
+        var readStream = await zipfile.openReadStreamPromise(entry, c.options);
+        var chunks = [];
+        for await (var chunk of readStream) {
+          chunks.push(chunk);
+        }
+        var actualContents = Buffer.concat(chunks);
+        if (c.expectDecoded) {
+          if (!actualContents.equals(expectedContents)) {
+            throw new Error(prefix + "case " + i + ": wrong decoded contents");
+          }
+        } else {
+          if (actualContents.length !== entry.compressedSize) {
+            throw new Error(prefix + "case " + i + ": expected raw compressed length");
+          }
+        }
+      }
+    }
+    console.log(prefix + "pass");
+    cb();
+  })().catch(function(err) {
+    throw err;
+  });
+});
+
 // Test error propagation.
 pend.go(errorsTest.runTest);
 
