@@ -572,7 +572,7 @@ ZipFile.prototype.openReadStream = function(entry, options, callback) {
     decompress = false;
   } else if (entry.compressionMethod === 8) {
     // 8 - The file is Deflated
-    decompress = options.decodeFileData !== true;
+    decompress = true;
   } else {
     return callback(new Error("unsupported compression method: " + entry.compressionMethod));
   }
