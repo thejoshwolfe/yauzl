@@ -70,6 +70,7 @@ function ReadStream(context, options) {
 
 ReadStream.prototype._read = function(n) {
   var self = this;
+  if (self.context == null) return;
 
   var toRead = Math.min(self._readableState.highWaterMark, n);
   if (self.endOffset != null) {
@@ -80,10 +81,19 @@ ReadStream.prototype._read = function(n) {
     this._cleanup();
     return;
   }
-  self.context.pend.go(function(cb) {
+  var context = self.context;
+  context.pend.go(function(cb) {
+    if (self.destroyed || self.context == null) {
+      cb();
+      return;
+    }
+    context.ref();
     var buffer = Buffer.allocUnsafe(toRead);
-    fs.read(self.context.fd, buffer, 0, toRead, self.pos, function(err, bytesRead) {
-      if (err) {
+    fs.read(context.fd, buffer, 0, toRead, self.pos, function(err, bytesRead) {
+      context.unref();
+      if (self.destroyed || self.context == null) {
+        // stream was destroyed while fs.read was in flight
+      } else if (err) {
         self.destroy(err);
       } else if (bytesRead === 0) {
         self.push(null);

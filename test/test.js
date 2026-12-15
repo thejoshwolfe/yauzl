@@ -439,6 +439,46 @@ pend.go(function(cb) {
 // zip64
 pend.go(zip64.runTest);
 
+// Destroy FdSlicer ReadStream while a read is queued in pend or in flight (#180)
+pend.go(function(cb) {
+  var prefix = "fd-slicer destroy race: ";
+  var FdSlicer = require("../fd-slicer").FdSlicer;
+  var inputPath = path.join(__dirname, "success/big-compression.zip");
+
+  // Case 1: destroyed while queued behind another pend operation
+  var fd1 = fs.openSync(inputPath, "r");
+  var slicer1 = new FdSlicer(fd1);
+  slicer1.ref();
+  var releaseBlocker;
+  slicer1.pend.go(function(done) {
+    releaseBlocker = done;
+  });
+  var rs1 = slicer1.createReadStream({start: 0, end: 1024});
+  rs1.read(16);
+  rs1.destroy();
+  // Unblock pend; the queued job must skip reading and not crash on null context.
+  releaseBlocker();
+  slicer1.once("error", function(err) {
+    throw err;
+  });
+  slicer1.once("close", function() {
+    // Case 2: destroyed while fs.read is in flight as the last ref holder
+    var fd2 = fs.openSync(inputPath, "r");
+    var slicer2 = new FdSlicer(fd2);
+    var rs2 = slicer2.createReadStream({start: 0, end: 1024});
+    slicer2.once("error", function(err) {
+      throw err;
+    });
+    slicer2.once("close", function() {
+      console.log(prefix + "pass");
+      cb();
+    });
+    rs2.read(16);
+    rs2.destroy();
+  });
+  slicer1.unref();
+});
+
 // openReadStream with range
 pend.go(rangeTest.runTest);
 
